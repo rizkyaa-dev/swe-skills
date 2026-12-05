@@ -92,6 +92,14 @@ Asisten tetap mengikuti tujuan, batasan, dan izin pengguna. Penggunaan skill tid
 | Recovery | Pemulihan setelah masalah, melalui rollback atau cara lain yang sesuai. |
 | Harness | Lingkungan aplikasi dan alat yang digunakan untuk menjalankan asisten AI. |
 
+
+## Developer note
+
+early stage skill dibuat dan dikembangkan di antigravity semenjak gemini 3.8 flash rilis. skill antislop sebagai referensi awal. tujuan awal skill untuk memandu model se-plenger "gemini 3.8 flash" supaya sedikit lebih terpakai. 
+seluruh skill ini saya pakai harian di antigravity dan codex. menggunakan model 6.1sol dan 4 neon atau 4 hydrogen. 
+hanya gunakan bug-investigation jika AI gagal memperbaiki suatu bugs 2 kali berturut-turut.
+
+
 ## Tanpa garansi dan batas tanggung jawab
 
 Seluruh isi repository ini, termasuk skill, dokumentasi, script, contoh, dan materi pendukung, disediakan **sebagaimana adanya (AS IS)** dan **tanpa garansi apa pun**, baik tersurat maupun tersirat. Tidak ada jaminan atas akurasi, kelengkapan, keamanan, kesesuaian untuk tujuan tertentu, atau hasil penggunaannya. Materi dan keluaran asisten AI dapat mengandung kesalahan, tidak cocok dengan lingkungan pengguna, atau menimbulkan dampak yang tidak diharapkan.
