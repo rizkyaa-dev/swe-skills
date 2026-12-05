@@ -13,7 +13,7 @@ Pilih sesuai kebutuhan. Untuk pekerjaan sederhana, satu skill bisa cukup.
 | Kebutuhanmu | Skill yang cocok |
 |---|---|
 | Punya ide fitur, tetapi aturannya belum jelas | [requirements-design](requirements-design/SKILL.md) |
-| Baru membuka proyek dan belum tahu cara kerjanya | [architecture-discovery](architecture-discovery/SKILL.md) |
+| Baru membuka proyek dan belum tahu cara kerjanya (need adjustment) | [architecture-discovery](architecture-discovery/SKILL.md) |
 | Ingin membuat atau mengubah API dan layanan di belakang aplikasi | [backend-api-implementation](backend-api-implementation/SKILL.md) |
 | Ada bug, crash, atau fitur lama yang rusak | [bugfix-diagnosis](bugfix-diagnosis/SKILL.md) |
 | Upaya perbaikan bug belum berhasil dan perlu investigasi lebih dalam | [bug-investigation](bug-investigation/SKILL.md) |
