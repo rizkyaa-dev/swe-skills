@@ -29,7 +29,7 @@ Pilih sesuai kebutuhan. Untuk pekerjaan sederhana, satu skill bisa cukup.
 
 ## Cara menggunakan
 
-1. Pilih skill dari tabel di atas, lalu baca `SKILL.md` di foldernya.
+1. clone ke folder skill harness. atau minta ai "pasangin https://github.com/rizkyaa-dev/swe-skills.git ke skill ku"
 2. Pastikan asisten AI bisa membaca skill dan bahan proyek yang diperlukan. Jika aplikasi AI-mu mendukung pemasangan skill, ikuti cara pemasangan aplikasi tersebut.
 3. Sebutkan nama skill, tujuan pekerjaan, dan batasannya dalam permintaanmu.
 4. Berikan konteks yang kamu punya, seperti langkah munculnya masalah, pesan error, atau contoh hasil yang diharapkan. Jangan sertakan password, token, atau data pribadi yang tidak diperlukan.
@@ -37,6 +37,15 @@ Pilih sesuai kebutuhan. Untuk pekerjaan sederhana, satu skill bisa cukup.
 Contoh permintaan:
 
 > Gunakan bugfix-diagnosis untuk memperbaiki crash saat membuka halaman profil. Crash terjadi setelah login dengan akun baru. Cari penyebabnya, perbaiki, lalu jelaskan pemeriksaan yang sudah dijalankan.
+
+atau
+
+> /bugfix-diagnosis perbaiki crash saat membuka halaman profil. Crash terjadi setelah login dengan akun baru. Cari penyebabnya, perbaiki, lalu jelaskan pemeriksaan yang sudah dijalankan.
+
+atau
+
+> @bugfix-diagnosis perbaiki crash saat membuka halaman profil. Crash terjadi setelah login dengan akun baru. Cari penyebabnya, perbaiki, lalu jelaskan pemeriksaan yang sudah dijalankan.
+
 
 Jika hanya ingin analisis, tulis batasannya dengan jelas, misalnya **"analisis saja, jangan ubah file"**. Untuk bug membandel yang sudah gagal diperbaiki, gunakan `bug-investigation` seperti dijelaskan di bawah.
 
