@@ -2,7 +2,7 @@
 
 Kumpulan panduan kerja untuk asisten AI saat membantu mengembangkan dan merawat perangkat lunak.
 
-> **PERINGATAN — NO WARRANTY:** Seluruh materi disediakan apa adanya, tanpa garansi. Penggunaan dan akibatnya menjadi tanggung jawab pengguna. Batas tanggung jawab pemilik repo berlaku sejauh yang diizinkan hukum. Baca [penyangkalan lengkap](#tanpa-garansi-dan-batas-tanggung-jawab).
+> **PERINGATAN — NO WARRANTY:** Seluruh skill disediakan apa adanya, tanpa garansi. Penggunaan dan akibatnya menjadi tanggung jawab pengguna. Batas tanggung jawab pemilik repo berlaku sejauh yang diizinkan hukum. Baca [ini](#tanpa-garansi-dan-batas-tanggung-jawab).
 
 Setiap **skill** berisi petunjuk untuk jenis pekerjaan tertentu. Ada skill untuk memahami proyek, memperbaiki bug, membuat API, memeriksa keamanan, sampai menilai kesiapan rilis. Tujuannya membantu asisten bekerja dengan arah yang jelas dan menunjukkan bukti hasilnya.
 
