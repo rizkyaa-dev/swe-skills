@@ -1,0 +1,4 @@
+# Install into the same Python interpreter used to run computer_use.py.
+windows-capture==2.0.1
+numpy
+opencv-python
