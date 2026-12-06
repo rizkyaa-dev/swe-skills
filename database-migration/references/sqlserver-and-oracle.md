@@ -7,32 +7,27 @@ Apply this reference when the reviewed scope uses **Microsoft SQL Server (MSSQL 
 ## 1. SQL Server (MSSQL / Azure SQL)
 
 - **`Sch-M` lock queue amplification**: DDL acquires a Schema Modification (`Sch-M`) lock—even a brief metadata change blocks behind long-running queries (including `Sch-S` schema stability locks held by `NOLOCK` readers) and queues all subsequent reads and writes.
-  - Always guard lock-sensitive DDL with `SET LOCK_TIMEOUT 2000;` (milliseconds) and a bounded retry loop, or use `WAIT_AT_LOW_PRIORITY (MAX_DURATION = 1 MINUTES, ABORT_AFTER_WAIT = SELF)` on supported online operations. **Never** use `ABORT_AFTER_WAIT = BLOCKERS` without explicit human approval.
-- **Online & Resumable DDL edition limits**:
-  - `WITH (ONLINE = ON, RESUMABLE = ON)` requires **Enterprise / Developer / Azure SQL**—it fails on Standard and Express editions. Verify target edition before relying on `ONLINE = ON`.
-  - `ADD COLUMN ... NOT NULL DEFAULT <const>` is metadata-only in SQL Server 2012+ Enterprise (and 2016 SP1+ Standard/Express for non-LOB types), **whereas** LOB (`MAX`), sparse, or non-constant expressions can rewrite rows.
-- **Staged constraints & untrusted FK trap**:
-  - Staged constraint pattern: `ALTER TABLE t WITH NOCHECK ADD CONSTRAINT ck_... CHECK (...);` followed by `ALTER TABLE t WITH CHECK CHECK CONSTRAINT ck_...;` (validates existing rows without blocking concurrent writes on `NOCHECK`, then marks `is_not_trusted = 0`). Leaving `is_not_trusted = 1` prevents the query optimizer from trusting the constraint.
-  - SQL Server **does NOT automatically index child foreign-key columns**—assess and create supporting nonclustered indexes (`WITH (ONLINE = ON)` where supported) first.
-- **Lock escalation & T-log bloat**: Large `UPDATE`/`DELETE` batches (>~5,000 locks) escalate to a full table lock (`TABLOCK`) and bloat the transaction log. Batch by clustered key via `DELETE/UPDATE TOP (N)`, monitor `sys.dm_db_log_space_usage` and Availability Group redo lag.
-- **Schema-bound dependencies**: Views or functions created `WITH SCHEMABINDING` block DDL on underlying columns—inspect `sys.sql_expression_dependencies` before altering columns.
+  - Guard lock-sensitive DDL with `SET LOCK_TIMEOUT 2000;` (ms) + capped retry loop (and reset `SET LOCK_TIMEOUT -1;` afterward on pooled connections), or `WAIT_AT_LOW_PRIORITY (MAX_DURATION = 1 MINUTES, ABORT_AFTER_WAIT = SELF)` on supported online operations. **Never** use `ABORT_AFTER_WAIT = BLOCKERS` without explicit human approval.
+- **Edition & version limits (`ONLINE`, `RESUMABLE`, `DEFAULT`)**:
+  - `WITH (ONLINE = ON)` requires **Enterprise / Developer / Azure SQL** (fails on Standard and Express).
+  - `RESUMABLE = ON` support varies by version: `ALTER INDEX ... REBUILD` (2017+), `CREATE INDEX` (2019+), `ADD CONSTRAINT` PK/UQ (2022+).
+  - **Metadata-only `ADD COLUMN ... NOT NULL DEFAULT <const>` is Enterprise / Developer / Azure SQL ONLY** (2012+ Enterprise; on **Standard / Express**, even 2016 SP1+, it performs a full size-of-data rewrite + T-log bloat!). LOB (`MAX`), sparse, and non-constant defaults also rewrite.
+- **Staged constraints (`WITH NOCHECK` vs. `WITH CHECK` lock reality)**:
+  - `ALTER TABLE t WITH NOCHECK ADD CONSTRAINT ck_... CHECK (...);` is a fast metadata-only lock (`is_not_trusted = 1`).
+  - **Warning:** `ALTER TABLE t WITH CHECK CHECK CONSTRAINT ck_...;` holds **`Sch-M` for the ENTIRE table scan** (blocking all concurrent reads and writes—it is **NOT** online like PostgreSQL `VALIDATE CONSTRAINT`!). Schedule accordingly or leave untrusted only with documented optimizer impact.
+  - SQL Server **does NOT automatically index child FK columns**—create supporting nonclustered indexes (`WITH (ONLINE = ON)` where supported) first.
+- **Lock escalation & CTE batching**: Large DML batches (>~5,000 locks) escalate to a full table lock and bloat the T-log. T-SQL forbids `ORDER BY` directly on `UPDATE/DELETE TOP (N)`—use a **CTE** (`WITH batch AS (SELECT TOP (1000) id FROM t WHERE ... ORDER BY id) DELETE FROM batch;`) or clustered-key range loop, and monitor `sys.dm_db_log_space_usage` / Availability Group redo lag. Check `sys.sql_expression_dependencies` for `WITH SCHEMABINDING` views/functions.
+- **RBAC & 3 AM**: Verify runtime `GRANT`s; warn of **rollback storm** on large uncommitted DML before `KILL <spid>`; inspect `sys.dm_tran_locks`, `sys.dm_exec_requests`, `sys.foreign_keys`, `SqlPackage`/DacFx.
 
 ---
 
 ## 2. Oracle Database (19c / 21c / 23ai)
 
-- **Implicit DDL commit**: Every DDL statement issues an **implicit `COMMIT`** before and after execution. Multi-statement scripts are non-atomic—design one logical DDL change per step with explicit mid-flight recovery.
-- **Lock safety (`DDL_LOCK_TIMEOUT`)**: By default, `DDL_LOCK_TIMEOUT = 0`, causing DDL to fail immediately with `ORA-00054: resource busy` under contention. Set a bounded `ALTER SESSION SET DDL_LOCK_TIMEOUT = 5;` with retry rather than unbounded waits.
-- **Online DDL & `SET UNUSED`**:
-  - Use `CREATE INDEX ... ONLINE` / `ALTER TABLE ... MOVE ONLINE` where supported (verify Enterprise Edition licensing/features).
-  - `ADD COLUMN ... DEFAULT <const> NOT NULL` is metadata-only in modern Oracle (11g+/12c+ with nuances for LOB/encrypted columns); verify on target version.
-  - Avoid `ALTER TABLE ... DROP COLUMN` on huge live tables—use `ALTER TABLE t SET UNUSED (col);` (fast metadata hide) followed by `ALTER TABLE t DROP UNUSED COLUMNS CHECKPOINT 10000;` during low traffic.
-- **Unindexed child FK hazard**: Oracle **does NOT auto-index child FKs**, and an unindexed child FK causes a **full table lock on the child table** whenever a parent row is deleted or its PK is updated.
-- **PL/SQL invalidation, EBR & UNDO**: DDL invalidates dependent packages/views/triggers (`DBA_OBJECTS WHERE STATUS = 'INVALID'`). For zero-downtime application cuts, evaluate Edition-Based Redefinition (EBR). Throttle backfills to avoid UNDO exhaustion (`ORA-01555: snapshot too old`) and archive-log bursts.
-
----
-
-## 3. False-Safety Traps & Verification Tools
-
-- **Traps**: Assuming `ONLINE = ON` works on SQL Server Standard; leaving constraints untrusted (`is_not_trusted = 1`); omitting child FK indexes in Oracle; assuming Oracle DDL rolls back on failure.
-- **Tools**: `sys.dm_tran_locks`, `sys.dm_exec_requests`, `sys.foreign_keys`, `sys.dm_db_log_space_usage`, `SqlPackage`/DacFx (SQL Server); `V$LOCK`, `DBA_OBJECTS`, `DBA_CONSTRAINTS`, `Liquibase`/`Flyway` (Oracle).
+- **Implicit DDL commit**: Every DDL statement issues an **implicit `COMMIT`** before and after execution—multi-statement scripts are non-atomic.
+- **Lock safety (`DDL_LOCK_TIMEOUT`)**: Default `DDL_LOCK_TIMEOUT = 0` fails immediately (`ORA-00054`). Set bounded `ALTER SESSION SET DDL_LOCK_TIMEOUT = 5;` with capped retries (and reset on pooled sessions).
+- **Online DDL, `DEFAULT` versions & `SET UNUSED`**:
+  - Use `CREATE INDEX ... ONLINE` / `ALTER TABLE ... MOVE ONLINE` where supported (verify Enterprise Edition).
+  - Metadata-only `DEFAULT` applies to `NOT NULL DEFAULT <const>` since **11g+** and nullable `DEFAULT <const>` since **12c+** (subject to LOB/encrypted caveats).
+  - Avoid `DROP COLUMN` on huge live tables—use `ALTER TABLE t SET UNUSED (col);` followed by `ALTER TABLE t DROP UNUSED COLUMNS CHECKPOINT 10000;` during low traffic.
+- **Unindexed child FK hazard**: Oracle **does NOT auto-index child FKs**. An unindexed child FK acquires a **TM Mode 4/5 table lock on the child table for the duration of the parent `DELETE` or PK `UPDATE` statement** (`enq: TM - contention` / deadlocks).
+- **PL/SQL invalidation, EBR & 3 AM**: DDL invalidates dependent objects (`DBA_OBJECTS WHERE STATUS = 'INVALID'`). Use Edition-Based Redefinition (EBR) for zero-downtime cuts. Throttle backfills to avoid `ORA-01555` (UNDO exhaustion). Verify runtime `GRANT`s. Abort active SQL via **`ALTER SYSTEM CANCEL SQL 'sid, serial#'`** (18c+, `'sid, serial#, @inst_id'` on RAC); inspect `V$LOCK`, `DBA_CONSTRAINTS`.

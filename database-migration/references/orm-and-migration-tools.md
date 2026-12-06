@@ -1,57 +1,54 @@
 # ORM & Migration Tooling Reference
 
-Apply this reference alongside the active engine reference when migrations are generated or executed through an **ORM or migration framework**.
+Apply this reference alongside the active engine reference when migrations are generated, tested, or executed through an **ORM or migration framework**.
 
 ---
 
-## 1. Universal ORM & Tooling Hazards
+## 1. Universal Rules, Test-Runner Traps & 3 AM Pre-Unlock Protocol
 
-- **Always inspect generated SQL**: ORM schema-diff generators routinely misinterpret a column rename as **`DROP COLUMN` + `ADD COLUMN`**, silently destroying data.
-- **Never edit released migration history**: Modifying an already-applied migration breaks checksum validation (`Flyway`, `Prisma`, `Liquibase`) or causes schema drift across environments. Always add a new forward migration.
-- **Transaction wrapper trap**: Many frameworks wrap each migration file in `BEGIN ... COMMIT` by default—which **breaks** PostgreSQL `CREATE INDEX CONCURRENTLY` and MySQL implicit-commit assumptions. Explicitly opt out of the transaction wrapper when required.
+- **Always inspect generated SQL**: ORM schema-diff generators routinely turn column renames into **`DROP COLUMN` + `ADD COLUMN`**.
+- **Check `git log` before editing**: Never edit already-applied/released migration files; only edit unreleased local draft migrations.
+- **Inspect test-runner DB config before running tests**: `php artisan test` (`RefreshDatabase`), `rspec`, `pytest`, and Jest/Vitest hooks often run `migrate:fresh`, `db:schema:load`, or `TRUNCATE` against `.env`'s active DB if no isolated test DB is configured.
+- **Direct URLs**: Use non-pooled connections (`directUrl`)—never PgBouncer/Supavisor transaction pooling.
+- **Mandatory 3 AM Pre-Unlock Protocol (Human Approval Required under `R-DB-03` — Never Autonomous!)**:
+  1. Freeze CI/CD / GitOps auto-retries.
+  2. Confirm **0 active runner pods/PIDs** and inspect `pg_blocking_pids()` / `SHOW PROCESSLIST` before any kill/unlock.
+  3. Verify the **physical schema state** on disk so you know whether the failed migration partially applied.
+  4. Only with explicit human approval, execute the runner unlock command below.
 
 ---
 
-## 2. Framework-Specific Footguns
+## 2. Framework-Specific Rules, Banned Commands & Unlocks
 
 ### Prisma
-- **Banned on non-disposable DBs**: `prisma migrate reset`, `prisma db push --force-reset`, and `prisma db push --accept-data-loss`. Never run `prisma migrate dev` against shared dev, staging, or production (it uses a shadow DB and can prompt/attempt resets on drift).
-- **Safe workflow**: Generate SQL via `prisma migrate dev --create-only` against a local disposable/shadow DB, inspect and edit `migration.sql` (e.g., to add `CONCURRENTLY`, `NOT VALID`, or `lock_timeout`), inspect drift via `prisma migrate diff`, and apply via `prisma migrate deploy`.
-- **PostgreSQL `CONCURRENTLY` note**: Prisma executes each `migration.sql` inside a transaction on PostgreSQL, which rejects `CREATE INDEX CONCURRENTLY`—split concurrent index builds into a separate non-transactional execution step or check target runner behavior.
+- **Banned on `Protected` DBs (and require confirmation on `Local Dev`)**: `prisma migrate reset`, `prisma db push --force-reset`, `prisma db push --accept-data-loss`.
+- **Handling `migrate dev` safely**: `prisma migrate dev` touches `DATABASE_URL` + shadow DB and prompts/resets on drift. Run it only on `Disposable` or confirmed `Local Dev` targets; for offline SQL generation without touching any DB, use `prisma migrate diff --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --script` (or `--create-only` against a local disposable DB).
+- **Solving `CONCURRENTLY` + timeout deadlock**: Prisma uses the PostgreSQL simple query protocol—a `migration.sql` with **1 single statement** (no `SET` statement inside the file!) runs outside a transaction (`CREATE INDEX CONCURRENTLY` succeeds), whereas **>1 statement** wraps in a transaction and fails. Set `statement_timeout=0` via `directUrl` URI options (`?options=-c%20statement_timeout%3D0`) or `ALTER ROLE <migrator> SET statement_timeout = 0;` instead of adding `SET` to `migration.sql`.
+- **Deploy & 3 AM unlock**: Deploy via `prisma migrate deploy` (forward-only). Unlock `_prisma_migrations` via `prisma migrate resolve --rolled-back <name>` or `--applied <name>`.
 
 ### Laravel (Eloquent / Artisan)
-- **Banned on non-disposable DBs**: `php artisan migrate:fresh`, `migrate:refresh`, `migrate:reset`, and `db:wipe`.
-- **Preview & lock safety**: Inspect generated SQL with `php artisan migrate --pretend`. Be cautious with `->change()` (requires `doctrine/dbal` on older Laravel and can emit `COPY`/rewrite DDL).
-- **No live Eloquent models in migrations**: Model scopes, casts, `$fillable`, observers, and events change over time and break historical migrations. Use `DB::table(...)` for small atomic adjustments and separate chunked Artisan commands/jobs for large backfills.
+- **Banned on `Protected` DBs**: `php artisan migrate:fresh`, `migrate:refresh`, `migrate:reset`, `db:wipe` (allowed on `Disposable` test DBs; verify `phpunit.xml` / `.env.testing` before `RefreshDatabase`).
+- **Safe workflow**: Preview SQL with `php artisan migrate --pretend`. Inspect `->change()` diffs. Avoid live Eloquent models/observers inside migrations—use `DB::table(...)` or separate chunked Artisan commands.
 
 ### Django
-- **Historical models in `RunPython`**: Never import live models (`from app.models import User`) inside `RunPython`—always use `apps.get_model("app", "User")` so migrations remain valid after future model refactors.
-- **Expand / Contract**: Use `migrations.SeparateDatabaseAndState` to drop fields from Django state before dropping the physical DB column in a later deploy.
-- **Concurrent indexes**: Set `atomic = False` on the `Migration` class and use `AddIndexConcurrently` / `RemoveIndexConcurrently` (`django.contrib.postgres.operations`). Always inspect SQL with `python manage.py sqlmigrate <app> <num>`.
+- **Banned on `Protected` DBs**: `python manage.py flush`, `reset_db`.
+- **Safe workflow & 3 AM**: Use `apps.get_model("app", "Model")` in `RunPython`, `SeparateDatabaseAndState` for Expand/Contract, `atomic = False` for `AddIndexConcurrently`, and `sqlmigrate`. 3 AM metadata fix (after verifying physical DB): `python manage.py migrate --fake <app> <migration>`.
 
 ### Rails (ActiveRecord)
-- **Non-blocking Postgres indexes**: Use `disable_ddl_transaction!` with `add_index ..., algorithm: :concurrently` and `remove_index ..., algorithm: :concurrently`.
-- **Reversibility**: Use explicit `up` and `down` methods when `change` cannot safely reverse data transforms or `remove_column` without full type/options.
-- **Rolling deploys**: Add `self.ignored_columns += ["old_col"]` to the model and deploy **before** dropping `old_col` in a subsequent migration. Pair with the `strong_migrations` gem.
+- **Banned on `Protected` DBs**: `rails db:drop`, `rails db:schema:load`, `rails db:reset`.
+- **Safe workflow & 3 AM**: Use `disable_ddl_transaction!` for `algorithm: :concurrently`, `self.ignored_columns` before column drops, `strong_migrations`, and direct non-pooler URL. 3 AM unlock: inspect `schema_migrations` table + PG advisory locks.
 
 ### Alembic (SQLAlchemy)
-- **Autogenerate blind spots**: `alembic revision --autogenerate` can miss partial/functional indexes, `CHECK` constraints, `server_default` nuances, custom Postgres `ENUM` value changes, and turns renames into drop+add. Always review and edit the generated script.
-- **Transaction control & SQLite**: Use `with op.get_context().autocommit_block():` for PG `CONCURRENTLY`; use `with op.batch_alter_table(...)` for SQLite 12-step rebuilds.
-
-### TypeORM / Sequelize / Drizzle / Knex
-- **Auto-sync ban**: Keep `synchronize: false` (TypeORM) and never use `sequelize.sync({ force: true })` or `sync({ alter: true })` outside isolated disposable tests.
-- **Drizzle**: Prefer `drizzle-kit generate` + reviewed SQL migrations over `drizzle-kit push` for shared/production databases.
-- **Knex**: Export `exports.config = { transaction: false };` when running `CREATE INDEX CONCURRENTLY`.
+- **Banned on `Protected` DBs**: `alembic downgrade base`.
+- **Safe workflow & 3 AM**: `autogenerate` misses partial indexes, `CHECK`, `server_default` nuances, enums, and turns renames into drop+add. Use `autocommit_block()` for PG `CONCURRENTLY` and `batch_alter_table()` for SQLite 12-step rebuilds. 3 AM metadata fix: `alembic stamp <rev>`.
 
 ### EF Core (.NET)
-- **Banned on non-disposable DBs**: `Database.EnsureDeleted()` and `dotnet ef database drop`.
-- **No app-boot migrations**: Never auto-run `Database.Migrate()` on application startup across horizontally scaled replicas (causes concurrent lock races and mid-DDL kills by healthcheck probes).
-- **Safe workflow**: Generate reviewable, idempotent SQL via `dotnet ef migrations script --idempotent` for production deployments, and inspect EF-generated column renames/type changes for hidden `DROP + ADD` or table rebuilds.
+- **Banned on `Protected` DBs**: `Database.EnsureDeleted()`, `dotnet ef database drop`. Never auto-run `Database.Migrate()` on horizontally scaled startup.
+- **PostgreSQL `--idempotent` caveat**: `dotnet ef migrations script --idempotent` wraps DDL in `DO $EF$ ... END $EF$;` blocks which **break `CREATE INDEX CONCURRENTLY`**—split concurrent indexes outside the idempotent block. 3 AM fix: reconcile `__EFMigrationsHistory`.
 
-### GORM / Ent (Go)
-- **No `AutoMigrate` in production**: Never run `db.AutoMigrate(...)` or `ent.Schema.Create(...)` against non-disposable databases—auto-migration lacks `lock_timeout` guards, causes startup races across replicas, and can emit unsafe diffs.
-- **Safe workflow**: Use versioned SQL migrations (`atlas`, `goose`, `golang-migrate`) and inspect every generated diff before execution.
+### TypeORM / Sequelize / Drizzle / Knex / GORM / Ent
+- **Banned on `Protected` DBs**: `synchronize: true`, `sequelize.sync({ force/alter: true })`, `knex migrate:rollback --all`, `drizzle-kit push` (prefer `drizzle-kit generate` + reviewed SQL; forward-only by default), `GORM AutoMigrate` / `ent.Schema.Create` on production. Knex PG `CONCURRENTLY`: `exports.config = { transaction: false };`.
 
 ### Flyway / Liquibase / Goose / golang-migrate / Atlas
-- **Checksums & undo**: Treat applied migrations as immutable; prefer forward-fix migrations over Flyway Undo in production.
-- **Transaction opt-out**: Use `-- +goose NO TRANSACTION` in Goose when running non-transactional DDL; use `atlas migrate lint` to catch destructive/locking DDL in CI.
+- **Banned on `Protected` DBs**: `flyway clean`, `liquibase drop-all`, `goose reset`.
+- **3 AM unlocks (after Pre-Unlock Protocol!)**: `flyway repair`, `liquibase release-locks` (`DATABASECHANGELOGLOCK`), `migrate force <version>` (`schema_migrations.dirty`). Use `-- +goose NO TRANSACTION` in Goose and `atlas migrate lint` in CI.
