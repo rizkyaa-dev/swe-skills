@@ -11,7 +11,6 @@ Pilih sesuai kebutuhan. Untuk pekerjaan sederhana, satu skill bisa cukup.
 | Kebutuhanmu | Skill yang cocok |
 |---|---|
 | Punya ide fitur, tetapi aturannya belum jelas | [requirements-design](requirements-design/SKILL.md) |
-| Baru membuka proyek dan belum tahu cara kerjanya (need adjustment) | [architecture-discovery](architecture-discovery/SKILL.md) |
 | Ingin membuat atau mengubah API dan layanan di belakang aplikasi | [backend-api-implementation](backend-api-implementation/SKILL.md) |
 | Ada bug, crash, atau fitur lama yang rusak | [bugfix-diagnosis](bugfix-diagnosis/SKILL.md) |
 | Upaya perbaikan bug belum berhasil dan perlu investigasi lebih dalam | [bug-investigation](bug-investigation/SKILL.md) |
@@ -51,7 +50,6 @@ Jika hanya ingin analisis, tulis batasannya dengan jelas, misalnya **"analisis s
 
 | Perbandingan | Pembeda utamanya |
 |---|---|
-| `requirements-design` dan `architecture-discovery` | Yang pertama memperjelas apa yang perlu dibuat. Yang kedua memetakan cara proyek yang ada bekerja. |
 | `bugfix-diagnosis` dan `bug-investigation` | Yang pertama mencari penyebab sekaligus memperbaiki. Yang kedua menjadi investigasi analisis-saja setelah upaya perbaikan belum berhasil. |
 | `bugfix-diagnosis` dan `incident-hotfix` | Bugfix mengejar perbaikan penyebab. Hotfix mengutamakan pemulihan layanan saat gangguan mendesak. |
 | `security-review` dan `data-privacy-compliance` | Security memeriksa kelemahan perlindungan sistem. Privacy berfokus pada penggunaan dan siklus hidup data pribadi. Keduanya dapat saling melengkapi. |
@@ -62,7 +60,6 @@ Contoh perpindahan yang masuk akal: mulai dengan `bugfix-diagnosis`; jika perbai
 ## Kompatibilitas dan kebutuhan alat
 
 - **Aplikasi AI/harness:** cara memuat skill mengikuti aplikasi yang digunakan. Pastikan asisten dapat membaca `SKILL.md` dan mengakses alat proyek yang diperlukan. README ini tidak menjanjikan bahwa setiap tool tersedia pada semua aplikasi AI.
-- **architecture-discovery:** masih memuat instruksi khusus Google Antigravity dan integrasi Codebase Memory. Pemanggilan tool, lokasi konfigurasi, dan format tautan perlu disesuaikan jika lingkungannya berbeda.
 - **computer-use-mk3:** ditujukan untuk desktop Windows dan menggunakan script Python. Lihat [panduan utamanya](computer-use-mk3/SKILL.md) untuk alur penggunaan dan referensi persiapan. Sesuaikan contoh lokasi instalasi dengan lokasi skill sebenarnya.
 - **dependency-upgrade:** helper checkpoint membutuhkan Python 3.12 atau lebih baru. Jika helper tidak tersedia, panduan menyediakan pencatatan manual dengan batasan yang harus disebutkan. Detailnya ada di [execution-and-recovery.md](dependency-upgrade/references/execution-and-recovery.md).
 - **Tool proyek:** pemeriksaan seperti build, tes, profiler, atau audit menggunakan alat yang sesuai dengan proyek. Keterbatasan akses dan pemeriksaan yang belum berjalan perlu dilaporkan dengan jelas.
